@@ -1,12 +1,14 @@
 name: croc
 version: 0.1.0
-spec: '0.3'
+spec: '2.0'
 kind: ip
+layer: L4
 lang: sv
 identity:
-  slug: croc-tapeout-foreign
+  slug: croc-openxirang-foreign
   display_name: Croc
-  summary: 'PULP''s Croc, a small SoC around the CVE2 core with OBI inside, taped out in IHP 130 nm, taken as a black box.'
+  summary: PULP's Croc, a small SoC around the CVE2 core with OBI inside, taped out
+    in IHP 130 nm, taken as a black box.
   category: soc
   subcategories:
   - riscv
@@ -19,28 +21,52 @@ contract:
     shape: none
     aw: 32
     dw: 32
-features:
-  # 上游的配置是 croc_pkg.sv 里的 localparam，setup 把这两个改成读宏
-  idma: { type: bool, default: false, desc: 片上 iDMA（上游 iDMAEnable） }
-  pmp: { type: bool, default: false, desc: CVE2 的 PMP（上游 CorePMPEnable） }
+socket:
+  kind: core
+  tier: M
+  iface: RegManager
+  coherent: false
 params:
-  # 单元测试用到 0 到 7 号口
-  gpioCount: { type: choice, values: [8, 16, 32], default: 16 }
+  gpioCount:
+    type: choice
+    values:
+    - 8
+    - 16
+    - 32
+    default: 16
+features:
+  idma:
+    type: bool
+    default: false
+    desc: 片上 iDMA（上游 iDMAEnable）
+  pmp:
+    type: bool
+    default: false
+    desc: CVE2 的 PMP（上游 CorePMPEnable）
+test:
+  upstream:
+  - name: sim
+    task: sim
+    timeout: 3600
 emit:
 - kind: foreign
   lang: sv
   top: croc_soc
   setup: flist
   rtl:
-  - { flist: build/flist/rtl.f }
+  - flist: build/flist/rtl.f
   defines:
     CROC_IDMA_ENABLE: idma
     CROC_PMP_ENABLE: pmp
   params:
     GpioCount: gpioCount
   receipt:
-  - { symbol: "croc_pkg::iDMAEnable", expect: { eq: "{{idma}}" } }
-  - { symbol: "croc_pkg::CorePMPEnable", expect: { eq: "{{pmp}}" } }
+  - symbol: croc_pkg::iDMAEnable
+    expect:
+      eq: '{{idma}}'
+  - symbol: croc_pkg::CorePMPEnable
+    expect:
+      eq: '{{pmp}}'
   clock:
     port: clk_i
   reset:
@@ -73,7 +99,7 @@ emit:
       testMode: testmode_i
       status: status_o
   limits:
-  - 'SRAM 固定两块、每块 512 字：croc_pkg.sv 的地址图按这个写死，改块数或深度要连地址图一起改，本版不作旋钮'
+  - SRAM 固定两块、每块 512 字：croc_pkg.sv 的地址图按这个写死，改块数或深度要连地址图一起改，本版不作旋钮
   - ref_clk_i 是 CLINT 计时的第二个时钟；规范目前一个包只声明一个时钟，先放进 pins
   - SRAM 用 tech_cells_generic 的行为模型，流片要换宏（上游 IHP 那一支的 tc_sram_impl 不进这条路）
   - 用户域（user_domain）是空的，它的 OBI 口在 croc_soc 里面，不对外
@@ -84,9 +110,6 @@ tasks:
   sim:
     desc: 照上游的仿真流程编 sw 与 Verilator 测试台，跑 helloworld、print_config 与单元测试
     run: bash htest/sim.sh {{out}} {{knob.idma}} {{knob.pmp}} {{knob.gpioCount}} {{defines}}
-test:
-  upstream:
-  - { name: sim, task: sim, timeout: 3600 }
 targets:
   foreign:
     driver: foreign
